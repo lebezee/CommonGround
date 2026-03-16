@@ -11,34 +11,40 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
+  TableFooter,
 } from "@/components/ui/table";
+
+interface LevyConfigRow {
+  id: string;
+  name: string;
+  category: string;
+  levy_type: string;
+  total_budget: number | null;
+  fixed_amount: number | null;
+}
+
+interface UnitRow {
+  id: string;
+  unit_number: string;
+  owner_name: string | null;
+  pq_value: number;
+}
 
 export default function GenerateInvoicesPage() {
   const router = useRouter();
   const { scheme } = useScheme();
-  const [configs, setConfigs] = useState<any[]>([]);
-  const [units, setUnits] = useState<any[]>([]);
-  const [selectedConfig, setSelectedConfig] = useState("");
+  const [configs, setConfigs] = useState<LevyConfigRow[]>([]);
+  const [units, setUnits] = useState<UnitRow[]>([]);
   const [periodMonth, setPeriodMonth] = useState(
     new Date().toISOString().slice(0, 7)
   );
   const [dueDate, setDueDate] = useState("");
-  const [preview, setPreview] = useState<
-    { unit_id: string; unit_number: string; owner_name: string; amount: number }[]
-  >([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -55,7 +61,7 @@ export default function GenerateInvoicesPage() {
 
       const { data: u } = await supabase
         .from("units")
-        .select("*")
+        .select("id, unit_number, owner_name, pq_value")
         .eq("scheme_id", scheme.id)
         .order("unit_number");
       setUnits(u || []);
@@ -64,43 +70,47 @@ export default function GenerateInvoicesPage() {
   }, [scheme.id]);
 
   useEffect(() => {
-    if (!selectedConfig || units.length === 0) {
-      setPreview([]);
-      return;
-    }
-
-    const config = configs.find((c) => c.id === selectedConfig);
-    if (!config) return;
-
-    const levyConfig = {
-      levy_type: config.levy_type as "fixed" | "pq_based",
-      total_budget: config.total_budget ? Number(config.total_budget) : null,
-      fixed_amount: config.fixed_amount ? Number(config.fixed_amount) : null,
-    };
-
-    const items = units.map((unit) => ({
-      unit_id: unit.id,
-      unit_number: unit.unit_number,
-      owner_name: unit.owner_name || "No owner",
-      amount: calculateUnitLevy(levyConfig, {
-        id: unit.id,
-        unit_number: unit.unit_number,
-        pq_value: Number(unit.pq_value),
-      }),
-    }));
-
-    setPreview(items);
-  }, [selectedConfig, units, configs]);
-
-  // Set default due date to 7th of selected month
-  useEffect(() => {
     if (periodMonth) {
-      setDueDate(`${periodMonth}-07`);
+      setDueDate(`${periodMonth}-01`);
     }
   }, [periodMonth]);
 
+  // Calculate preview: each unit gets all active levy line items
+  function getPreview() {
+    if (configs.length === 0 || units.length === 0) return [];
+
+    return units.map((unit) => {
+      const lineItems = configs.map((config) => {
+        const levyConfig = {
+          levy_type: config.levy_type as "fixed" | "pq_based",
+          total_budget: config.total_budget ? Number(config.total_budget) : null,
+          fixed_amount: config.fixed_amount ? Number(config.fixed_amount) : null,
+        };
+        return {
+          name: config.name,
+          amount: calculateUnitLevy(levyConfig, {
+            id: unit.id,
+            unit_number: unit.unit_number,
+            pq_value: Number(unit.pq_value),
+          }),
+        };
+      });
+      const total = lineItems.reduce((sum, li) => sum + li.amount, 0);
+      return {
+        unit_id: unit.id,
+        unit_number: unit.unit_number,
+        owner_name: unit.owner_name || "No owner",
+        lineItems,
+        total,
+      };
+    });
+  }
+
+  const preview = getPreview();
+  const grandTotal = preview.reduce((sum, p) => sum + p.total, 0);
+
   async function handleGenerate() {
-    if (!selectedConfig || !periodMonth || !dueDate) return;
+    if (!periodMonth || !dueDate) return;
 
     setLoading(true);
     setError("");
@@ -118,7 +128,6 @@ export default function GenerateInvoicesPage() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        levy_config_id: selectedConfig,
         period_start: periodStart,
         period_end: periodEnd,
         due_date: dueDate,
@@ -133,19 +142,19 @@ export default function GenerateInvoicesPage() {
       return;
     }
 
-    setSuccess(`Successfully generated ${data.count} invoices`);
+    setSuccess(
+      `Generated ${data.count} invoices across ${data.units} units and ${data.levies} levy rules`
+    );
     setLoading(false);
     setTimeout(() => router.push("/invoices"), 1500);
   }
-
-  const total = preview.reduce((sum, p) => sum + p.amount, 0);
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold">Generate Invoices</h1>
         <p className="text-sm text-muted-foreground">
-          Create monthly levy invoices for all units
+          Create monthly invoices for all units with all active levy rules
         </p>
       </div>
 
@@ -160,22 +169,7 @@ export default function GenerateInvoicesPage() {
         </div>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div className="space-y-2">
-          <Label>Levy Configuration</Label>
-          <Select value={selectedConfig} onValueChange={setSelectedConfig}>
-            <SelectTrigger>
-              <SelectValue placeholder="Select a levy config" />
-            </SelectTrigger>
-            <SelectContent>
-              {configs.map((config) => (
-                <SelectItem key={config.id} value={config.id}>
-                  {config.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+      <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="period">Period (Month)</Label>
           <Input
@@ -196,12 +190,39 @@ export default function GenerateInvoicesPage() {
         </div>
       </div>
 
+      {configs.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">
+              Active Levy Rules ({configs.length})
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1 text-sm">
+            {configs.map((c) => (
+              <div key={c.id} className="flex justify-between">
+                <span>
+                  {c.name}{" "}
+                  <span className="text-muted-foreground">({c.category})</span>
+                </span>
+                <span className="text-muted-foreground">
+                  {c.levy_type === "fixed"
+                    ? `Fixed: ${formatZAR(Number(c.fixed_amount))}`
+                    : `PQ-based: ${formatZAR(Number(c.total_budget))} budget`}
+                </span>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
       {preview.length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center justify-between">
               <span>Invoice Preview</span>
-              <span className="text-base">Total: {formatZAR(total)}</span>
+              <span className="text-base">
+                Grand Total: {formatZAR(grandTotal)}
+              </span>
             </CardTitle>
           </CardHeader>
           <CardContent className="p-0">
@@ -210,7 +231,12 @@ export default function GenerateInvoicesPage() {
                 <TableRow>
                   <TableHead>Unit</TableHead>
                   <TableHead>Owner</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
+                  {configs.map((c) => (
+                    <TableHead key={c.id} className="text-right">
+                      {c.name}
+                    </TableHead>
+                  ))}
+                  <TableHead className="text-right">Total</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -220,12 +246,41 @@ export default function GenerateInvoicesPage() {
                       {item.unit_number}
                     </TableCell>
                     <TableCell>{item.owner_name}</TableCell>
-                    <TableCell className="text-right">
-                      {formatZAR(item.amount)}
+                    {item.lineItems.map((li, idx) => (
+                      <TableCell key={idx} className="text-right">
+                        {formatZAR(li.amount)}
+                      </TableCell>
+                    ))}
+                    <TableCell className="text-right font-semibold">
+                      {formatZAR(item.total)}
                     </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
+              <TableFooter>
+                <TableRow>
+                  <TableCell colSpan={2} className="font-semibold">
+                    Total
+                  </TableCell>
+                  {configs.map((c, idx) => {
+                    const colTotal = preview.reduce(
+                      (sum, p) => sum + p.lineItems[idx].amount,
+                      0
+                    );
+                    return (
+                      <TableCell
+                        key={c.id}
+                        className="text-right font-semibold"
+                      >
+                        {formatZAR(colTotal)}
+                      </TableCell>
+                    );
+                  })}
+                  <TableCell className="text-right font-bold">
+                    {formatZAR(grandTotal)}
+                  </TableCell>
+                </TableRow>
+              </TableFooter>
             </Table>
           </CardContent>
         </Card>
@@ -238,7 +293,7 @@ export default function GenerateInvoicesPage() {
       >
         {loading
           ? "Generating..."
-          : `Generate ${preview.length} Invoices`}
+          : `Generate Invoices for ${preview.length} Units`}
       </Button>
     </div>
   );

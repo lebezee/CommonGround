@@ -23,28 +23,38 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const { levy_config_id, period_start, period_end, due_date } =
-    await request.json();
+  const { period_start, period_end, due_date } = await request.json();
 
-  if (!levy_config_id || !period_start || !period_end || !due_date) {
+  if (!period_start || !period_end || !due_date) {
     return NextResponse.json(
-      { error: "levy_config_id, period_start, period_end, and due_date are required" },
+      { error: "period_start, period_end, and due_date are required" },
       { status: 400 }
     );
   }
 
-  // Fetch levy config
-  const { data: config } = await supabase
+  // Fetch ALL active levy configs for the scheme
+  const { data: configs } = await supabase
     .from("levy_configs")
     .select("*")
-    .eq("id", levy_config_id)
     .eq("scheme_id", profile.scheme_id)
-    .single();
+    .eq("is_active", true)
+    .lte("effective_from", period_end);
 
-  if (!config) {
+  if (!configs || configs.length === 0) {
     return NextResponse.json(
-      { error: "Levy configuration not found" },
-      { status: 404 }
+      { error: "No active levy configurations found" },
+      { status: 400 }
+    );
+  }
+
+  const activeConfigs = configs.filter(
+    (c) => !c.effective_to || c.effective_to >= period_start
+  );
+
+  if (activeConfigs.length === 0) {
+    return NextResponse.json(
+      { error: "No levy configurations active for this period" },
+      { status: 400 }
     );
   }
 
@@ -61,28 +71,33 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const levyConfig = {
-    levy_type: config.levy_type as "fixed" | "pq_based",
-    total_budget: config.total_budget ? Number(config.total_budget) : null,
-    fixed_amount: config.fixed_amount ? Number(config.fixed_amount) : null,
-  };
+  // Build invoice rows for every unit x every active levy config
+  const invoiceRows = [];
+  for (const config of activeConfigs) {
+    const levyConfig = {
+      levy_type: config.levy_type as "fixed" | "pq_based",
+      total_budget: config.total_budget ? Number(config.total_budget) : null,
+      fixed_amount: config.fixed_amount ? Number(config.fixed_amount) : null,
+    };
 
-  // Build invoice rows
-  const invoiceRows = units.map((unit) => ({
-    scheme_id: profile.scheme_id,
-    unit_id: unit.id,
-    levy_config_id,
-    period_start,
-    period_end,
-    amount_cents: calculateUnitLevy(levyConfig, {
-      id: unit.id,
-      unit_number: unit.unit_number,
-      pq_value: Number(unit.pq_value),
-    }),
-    status: "issued" as const,
-    issued_at: new Date().toISOString(),
-    due_date,
-  }));
+    for (const unit of units) {
+      invoiceRows.push({
+        scheme_id: profile.scheme_id,
+        unit_id: unit.id,
+        levy_config_id: config.id,
+        period_start,
+        period_end,
+        amount_cents: calculateUnitLevy(levyConfig, {
+          id: unit.id,
+          unit_number: unit.unit_number,
+          pq_value: Number(unit.pq_value),
+        }),
+        status: "issued" as const,
+        issued_at: new Date().toISOString(),
+        due_date,
+      });
+    }
+  }
 
   const { data: inserted, error: insertError } = await supabase
     .from("invoices")
@@ -90,7 +105,6 @@ export async function POST(request: NextRequest) {
     .select();
 
   if (insertError) {
-    // Handle duplicate key errors gracefully
     if (insertError.code === "23505") {
       return NextResponse.json(
         {
@@ -106,5 +120,7 @@ export async function POST(request: NextRequest) {
   return NextResponse.json({
     message: "Invoices generated",
     count: inserted?.length || 0,
+    units: units.length,
+    levies: activeConfigs.length,
   });
 }

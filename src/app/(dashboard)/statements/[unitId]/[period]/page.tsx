@@ -1,3 +1,4 @@
+import React from "react";
 import { createClient } from "@/lib/supabase/server";
 import { redirect, notFound } from "next/navigation";
 import { formatZAR, formatDate, formatPeriod } from "@/lib/formatters";
@@ -158,71 +159,113 @@ export default async function StatementDetailPage({
 
           <Separator className="my-4" />
 
-          {/* Charges grouped by category */}
-          {categoryOrder.map((category) => {
-            const items = chargesByCategory.get(category)!;
-            const categoryTotal = items.reduce(
-              (sum, c) => sum + c.amount_cents,
-              0
-            );
-            return (
-              <div key={category} className="mb-4">
-                <p className="font-semibold">{category}</p>
-                <Separator className="my-2" />
-                <div className="space-y-1">
-                  {items.map((charge, idx) => (
-                    <div key={idx} className="flex justify-between">
-                      <span>{charge.name}</span>
-                      <span>{formatZAR(charge.amount_cents)}</span>
-                    </div>
-                  ))}
-                </div>
-                {categoryOrder.length > 1 && (
-                  <div className="mt-1 flex justify-between text-muted-foreground">
-                    <span>Subtotal</span>
-                    <span>{formatZAR(categoryTotal)}</span>
-                  </div>
-                )}
-              </div>
-            );
-          })}
+          {/* Charges & balance table — 3 columns: label | amount | totals */}
+          <table className="w-full">
+            <colgroup>
+              <col />
+              <col className="w-[110px]" />
+              <col className="w-[110px]" />
+            </colgroup>
+            <tbody>
+              {/* Category sections */}
+              {categoryOrder.map((category, catIdx) => {
+                const items = chargesByCategory.get(category)!;
+                const categoryTotal = items.reduce(
+                  (sum, c) => sum + c.amount_cents,
+                  0
+                );
+                return (
+                  <React.Fragment key={category}>
+                    {/* Category heading with subtotal in col 3 */}
+                    <tr>
+                      <td
+                        className={`font-semibold pb-1 ${catIdx > 0 ? "pt-4" : ""}`}
+                      >
+                        {category}
+                      </td>
+                      <td className={catIdx > 0 ? "pt-4" : ""} />
+                      <td
+                        className={`pb-1 text-right tabular-nums font-semibold ${catIdx > 0 ? "pt-4" : ""}`}
+                      >
+                        {categoryOrder.length > 1 && formatZAR(categoryTotal)}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td colSpan={3}>
+                        <Separator />
+                      </td>
+                    </tr>
+                    {/* Line items — amounts in col 2 */}
+                    {items.map((charge, idx) => (
+                      <tr key={idx}>
+                        <td className="py-0.5 pl-4">{charge.name}</td>
+                        <td className="py-0.5 text-right tabular-nums">
+                          {formatZAR(charge.amount_cents)}
+                        </td>
+                        <td />
+                      </tr>
+                    ))}
+                  </React.Fragment>
+                );
+              })}
 
-          <Separator className="my-2" />
+              {/* Total current charges — in col 3 */}
+              <tr>
+                <td colSpan={3} className="pt-3">
+                  <Separator />
+                </td>
+              </tr>
+              <tr className="font-semibold">
+                <td className="py-1">Total Current Charges</td>
+                <td />
+                <td className="py-1 text-right tabular-nums">
+                  {formatZAR(totalCurrentCharges)}
+                </td>
+              </tr>
 
-          <div className="flex justify-between font-semibold">
-            <span>Total Current Charges</span>
-            <span>{formatZAR(totalCurrentCharges)}</span>
-          </div>
+              {/* Spacer */}
+              <tr>
+                <td colSpan={3} className="pt-3">
+                  <Separator />
+                </td>
+              </tr>
 
-          <Separator className="my-4" />
+              {/* Balance section — amounts in col 3 */}
+              <tr>
+                <td className="py-0.5">Opening Balance</td>
+                <td />
+                <td className="py-0.5 text-right tabular-nums">
+                  {formatZAR(openingBalance)}
+                </td>
+              </tr>
+              <tr>
+                <td className="py-0.5">Payments Received</td>
+                <td />
+                <td className="py-0.5 text-right tabular-nums">
+                  {paymentsReceived > 0 ? "-" : ""}
+                  {formatZAR(paymentsReceived)}
+                </td>
+              </tr>
 
-          {/* Balance */}
-          <div className="space-y-1">
-            <div className="flex justify-between">
-              <span>Opening Balance</span>
-              <span>{formatZAR(openingBalance)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span>Payments Received</span>
-              <span>
-                {paymentsReceived > 0 ? "-" : ""}
-                {formatZAR(paymentsReceived)}
-              </span>
-            </div>
-          </div>
-
-          <Separator className="my-2" />
-
-          <div className="flex justify-between text-base font-bold">
-            <span>Total Amount Due</span>
-            <span
-              className={
-                totalAmountDue > 0 ? "text-destructive" : "text-green-600"
-              }
-            >
-              {formatZAR(totalAmountDue)}
-            </span>
-          </div>
+              {/* Total amount due — in col 3 */}
+              <tr>
+                <td colSpan={3} className="pt-1">
+                  <Separator />
+                </td>
+              </tr>
+              <tr className="text-base font-bold">
+                <td className="py-1">Total Amount Due</td>
+                <td />
+                <td
+                  className={`py-1 text-right tabular-nums ${
+                    totalAmountDue > 0 ? "text-destructive" : "text-green-600"
+                  }`}
+                >
+                  {formatZAR(totalAmountDue)}
+                </td>
+              </tr>
+            </tbody>
+          </table>
 
           <Separator className="my-4" />
 
