@@ -10,6 +10,7 @@ import {
   Settings,
   User,
   Receipt,
+  ScrollText,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useScheme } from "@/hooks/use-scheme";
@@ -19,6 +20,7 @@ const trusteeNav = [
   { label: "Units", href: "/units", icon: Building2 },
   { label: "Levies", href: "/levies", icon: Settings },
   { label: "Invoices", href: "/invoices", icon: FileText },
+  { label: "Statements", href: "/statements", icon: ScrollText },
   { label: "Payments", href: "/payments", icon: CreditCard },
   { label: "Settings", href: "/settings", icon: Receipt },
 ];

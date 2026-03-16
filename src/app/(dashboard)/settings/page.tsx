@@ -14,7 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Copy, Send } from "lucide-react";
+import { Copy, Send, Save } from "lucide-react";
 
 export default function SettingsPage() {
   const { scheme, profile } = useScheme();
@@ -26,8 +26,18 @@ export default function SettingsPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  // Bank details state
+  const [bankName, setBankName] = useState("");
+  const [bankAccountName, setBankAccountName] = useState("");
+  const [bankAccountNumber, setBankAccountNumber] = useState("");
+  const [bankBranchCode, setBankBranchCode] = useState("");
+  const [bankReferencePrefix, setBankReferencePrefix] = useState("");
+  const [bankSaving, setBankSaving] = useState(false);
+  const [bankSuccess, setBankSuccess] = useState("");
+  const [bankError, setBankError] = useState("");
+
   useEffect(() => {
-    async function loadUnits() {
+    async function load() {
       const supabase = createClient();
       const { data } = await supabase
         .from("units")
@@ -35,8 +45,25 @@ export default function SettingsPage() {
         .eq("scheme_id", scheme.id)
         .order("unit_number");
       setUnits(data || []);
+
+      // Load bank details from scheme
+      const { data: schemeData } = await supabase
+        .from("schemes")
+        .select(
+          "bank_name, bank_account_name, bank_account_number, bank_branch_code, bank_reference_prefix"
+        )
+        .eq("id", scheme.id)
+        .single();
+
+      if (schemeData) {
+        setBankName(schemeData.bank_name || "");
+        setBankAccountName(schemeData.bank_account_name || "");
+        setBankAccountNumber(schemeData.bank_account_number || "");
+        setBankBranchCode(schemeData.bank_branch_code || "");
+        setBankReferencePrefix(schemeData.bank_reference_prefix || "");
+      }
     }
-    loadUnits();
+    load();
   }, [scheme.id]);
 
   async function handleInvite(e: React.FormEvent) {
@@ -65,6 +92,33 @@ export default function SettingsPage() {
 
     setInviteUrl(data.invite_url);
     setLoading(false);
+  }
+
+  async function handleSaveBankDetails(e: React.FormEvent) {
+    e.preventDefault();
+    setBankSaving(true);
+    setBankError("");
+    setBankSuccess("");
+
+    const supabase = createClient();
+    const { error } = await supabase
+      .from("schemes")
+      .update({
+        bank_name: bankName || null,
+        bank_account_name: bankAccountName || null,
+        bank_account_number: bankAccountNumber || null,
+        bank_branch_code: bankBranchCode || null,
+        bank_reference_prefix: bankReferencePrefix || null,
+      })
+      .eq("id", scheme.id);
+
+    if (error) {
+      setBankError(error.message);
+    } else {
+      setBankSuccess("Bank details saved successfully");
+      setTimeout(() => setBankSuccess(""), 3000);
+    }
+    setBankSaving(false);
   }
 
   function copyToClipboard() {
@@ -100,6 +154,87 @@ export default function SettingsPage() {
             <span className="text-muted-foreground">Scheme ID:</span>{" "}
             <code className="text-xs">{scheme.id}</code>
           </p>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Bank Details</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleSaveBankDetails} className="space-y-4">
+            {bankError && (
+              <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">
+                {bankError}
+              </div>
+            )}
+            {bankSuccess && (
+              <div className="rounded-md bg-green-50 p-3 text-sm text-green-700">
+                {bankSuccess}
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <Label htmlFor="bank_name">Bank Name</Label>
+              <Input
+                id="bank_name"
+                value={bankName}
+                onChange={(e) => setBankName(e.target.value)}
+                placeholder="e.g. FNB"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="bank_account_name">Account Name</Label>
+              <Input
+                id="bank_account_name"
+                value={bankAccountName}
+                onChange={(e) => setBankAccountName(e.target.value)}
+                placeholder="e.g. Green Meadows Body Corporate"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="bank_account_number">Account Number</Label>
+              <Input
+                id="bank_account_number"
+                value={bankAccountNumber}
+                onChange={(e) => setBankAccountNumber(e.target.value)}
+                placeholder="e.g. 62012345678"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="bank_branch_code">Branch Code</Label>
+              <Input
+                id="bank_branch_code"
+                value={bankBranchCode}
+                onChange={(e) => setBankBranchCode(e.target.value)}
+                placeholder="e.g. 250655"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="bank_reference_prefix">
+                Payment Reference Prefix
+              </Label>
+              <Input
+                id="bank_reference_prefix"
+                value={bankReferencePrefix}
+                onChange={(e) => setBankReferencePrefix(e.target.value)}
+                placeholder="e.g. Unit"
+              />
+              <p className="text-xs text-muted-foreground">
+                Prefix added before unit number for payment references (e.g.
+                &quot;Unit&quot; + &quot;12&quot; = &quot;Unit12&quot;)
+              </p>
+            </div>
+
+            <Button type="submit" className="w-full" disabled={bankSaving}>
+              <Save className="mr-2 h-4 w-4" />
+              {bankSaving ? "Saving..." : "Save Bank Details"}
+            </Button>
+          </form>
         </CardContent>
       </Card>
 

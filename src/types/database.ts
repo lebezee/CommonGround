@@ -17,6 +17,11 @@ export type Database = {
           num_units: number;
           financial_year_start: number;
           currency: string;
+          bank_name: string | null;
+          bank_account_name: string | null;
+          bank_account_number: string | null;
+          bank_branch_code: string | null;
+          bank_reference_prefix: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -27,6 +32,11 @@ export type Database = {
           num_units: number;
           financial_year_start?: number;
           currency?: string;
+          bank_name?: string | null;
+          bank_account_name?: string | null;
+          bank_account_number?: string | null;
+          bank_branch_code?: string | null;
+          bank_reference_prefix?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -37,6 +47,11 @@ export type Database = {
           num_units?: number;
           financial_year_start?: number;
           currency?: string;
+          bank_name?: string | null;
+          bank_account_name?: string | null;
+          bank_account_number?: string | null;
+          bank_branch_code?: string | null;
+          bank_reference_prefix?: string | null;
           updated_at?: string;
         };
       };
