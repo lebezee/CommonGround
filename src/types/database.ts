@@ -136,6 +136,7 @@ export type Database = {
           id: string;
           scheme_id: string;
           name: string;
+          category: string;
           levy_type: "fixed" | "pq_based";
           total_budget: number | null;
           fixed_amount: number | null;
@@ -150,6 +151,7 @@ export type Database = {
           id?: string;
           scheme_id: string;
           name: string;
+          category?: string;
           levy_type: "fixed" | "pq_based";
           total_budget?: number | null;
           fixed_amount?: number | null;
@@ -164,6 +166,7 @@ export type Database = {
           id?: string;
           scheme_id?: string;
           name?: string;
+          category?: string;
           levy_type?: "fixed" | "pq_based";
           total_budget?: number | null;
           fixed_amount?: number | null;

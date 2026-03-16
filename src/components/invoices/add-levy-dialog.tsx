@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Plus } from "lucide-react";
+import { LEVY_CATEGORIES } from "@/lib/constants";
 
 export function AddLevyDialog({ schemeId }: { schemeId: string }) {
   const router = useRouter();
@@ -28,6 +29,10 @@ export function AddLevyDialog({ schemeId }: { schemeId: string }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [levyType, setLevyType] = useState<"fixed" | "pq_based">("pq_based");
+  const [category, setCategory] = useState("Levies");
+  const [customCategory, setCustomCategory] = useState("");
+  const [showCustomInput, setShowCustomInput] = useState(false);
+  const [existingCategories, setExistingCategories] = useState<string[]>([]);
   const [form, setForm] = useState({
     name: "",
     total_budget: "",
@@ -35,6 +40,28 @@ export function AddLevyDialog({ schemeId }: { schemeId: string }) {
     effective_from: new Date().toISOString().split("T")[0],
     is_special: false,
   });
+
+  // Fetch existing custom categories from the scheme's levy configs
+  useEffect(() => {
+    if (!open) return;
+    async function loadCategories() {
+      const supabase = createClient();
+      const { data } = await supabase
+        .from("levy_configs")
+        .select("category")
+        .eq("scheme_id", schemeId);
+      if (data) {
+        const unique = Array.from(new Set(data.map((d) => d.category)));
+        setExistingCategories(unique);
+      }
+    }
+    loadCategories();
+  }, [schemeId, open]);
+
+  // Merge presets with existing custom categories (deduplicated, ordered)
+  const allCategories = Array.from(
+    new Set([...LEVY_CATEGORIES, ...existingCategories])
+  );
 
   function updateField(field: string, value: string | boolean) {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -46,10 +73,18 @@ export function AddLevyDialog({ schemeId }: { schemeId: string }) {
     setError("");
 
     const supabase = createClient();
+    const resolvedCategory = showCustomInput ? customCategory.trim() : category;
+
+    if (!resolvedCategory) {
+      setError("Category is required");
+      setLoading(false);
+      return;
+    }
 
     const { error: insertError } = await supabase.from("levy_configs").insert({
       scheme_id: schemeId,
       name: form.name,
+      category: resolvedCategory,
       levy_type: levyType,
       total_budget:
         levyType === "pq_based"
@@ -98,9 +133,62 @@ export function AddLevyDialog({ schemeId }: { schemeId: string }) {
               id="name"
               value={form.name}
               onChange={(e) => updateField("name", e.target.value)}
-              placeholder="e.g. Monthly Levy 2026"
+              placeholder="e.g. Administrative Levy"
               required
             />
+          </div>
+          <div className="space-y-2">
+            <Label>Category</Label>
+            {showCustomInput ? (
+              <div className="flex gap-2">
+                <Input
+                  value={customCategory}
+                  onChange={(e) => setCustomCategory(e.target.value)}
+                  placeholder="Enter new category name"
+                  autoFocus
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="shrink-0"
+                  onClick={() => {
+                    setShowCustomInput(false);
+                    setCustomCategory("");
+                  }}
+                >
+                  Cancel
+                </Button>
+              </div>
+            ) : (
+              <div className="flex gap-2">
+                <Select value={category} onValueChange={setCategory}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {allCategories.map((cat) => (
+                      <SelectItem key={cat} value={cat}>
+                        {cat}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="shrink-0"
+                  onClick={() => setShowCustomInput(true)}
+                  title="Add new category"
+                >
+                  <Plus className="h-4 w-4" />
+                </Button>
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground">
+              Groups this levy under a section on statements
+            </p>
           </div>
           <div className="space-y-2">
             <Label>Levy Type</Label>

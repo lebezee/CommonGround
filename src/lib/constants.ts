@@ -34,3 +34,12 @@ export const INVOICE_STATUS_LABELS: Record<string, string> = {
   partially_paid: "Partially Paid",
   overdue: "Overdue",
 };
+
+export const LEVY_CATEGORIES = [
+  "Levies",
+  "Utilities",
+  "Insurance",
+  "Maintenance",
+  "Compliance",
+  "Other",
+] as const;

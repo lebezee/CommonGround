@@ -50,7 +50,7 @@ export default async function StatementDetailPage({
   // Fetch all invoices for this unit in this period (each represents a levy line item)
   const { data: invoices } = await supabase
     .from("invoices")
-    .select("*, levy_configs!inner(name)")
+    .select("*, levy_configs!inner(name, category)")
     .eq("unit_id", unitId)
     .eq("scheme_id", profile.scheme_id)
     .gte("period_start", periodStart)
@@ -59,12 +59,24 @@ export default async function StatementDetailPage({
 
   if (!invoices || invoices.length === 0) notFound();
 
-  // Calculate current period charges
+  // Build charges with category info
   const charges = invoices.map((inv) => ({
     name: (inv as any).levy_configs?.name || "Levy",
+    category: (inv as any).levy_configs?.category || "Levies",
     amount_cents: Number(inv.amount_cents),
   }));
   const totalCurrentCharges = charges.reduce((sum, c) => sum + c.amount_cents, 0);
+
+  // Group charges by category, preserving insertion order
+  const categoryOrder: string[] = [];
+  const chargesByCategory = new Map<string, typeof charges>();
+  for (const charge of charges) {
+    if (!chargesByCategory.has(charge.category)) {
+      categoryOrder.push(charge.category);
+      chargesByCategory.set(charge.category, []);
+    }
+    chargesByCategory.get(charge.category)!.push(charge);
+  }
   const dueDate = invoices[0].due_date;
 
   // Calculate opening balance: all invoices BEFORE this period minus all payments BEFORE this period
@@ -146,18 +158,34 @@ export default async function StatementDetailPage({
 
           <Separator className="my-4" />
 
-          {/* Charges */}
-          <p className="font-semibold">Charges</p>
-          <Separator className="my-2" />
-
-          <div className="space-y-1">
-            {charges.map((charge, idx) => (
-              <div key={idx} className="flex justify-between">
-                <span>{charge.name}</span>
-                <span>{formatZAR(charge.amount_cents)}</span>
+          {/* Charges grouped by category */}
+          {categoryOrder.map((category) => {
+            const items = chargesByCategory.get(category)!;
+            const categoryTotal = items.reduce(
+              (sum, c) => sum + c.amount_cents,
+              0
+            );
+            return (
+              <div key={category} className="mb-4">
+                <p className="font-semibold">{category}</p>
+                <Separator className="my-2" />
+                <div className="space-y-1">
+                  {items.map((charge, idx) => (
+                    <div key={idx} className="flex justify-between">
+                      <span>{charge.name}</span>
+                      <span>{formatZAR(charge.amount_cents)}</span>
+                    </div>
+                  ))}
+                </div>
+                {categoryOrder.length > 1 && (
+                  <div className="mt-1 flex justify-between text-muted-foreground">
+                    <span>Subtotal</span>
+                    <span>{formatZAR(categoryTotal)}</span>
+                  </div>
+                )}
               </div>
-            ))}
-          </div>
+            );
+          })}
 
           <Separator className="my-2" />
 

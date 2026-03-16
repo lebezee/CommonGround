@@ -51,6 +51,7 @@ export default async function LeviesPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>Name</TableHead>
+                <TableHead>Category</TableHead>
                 <TableHead>Type</TableHead>
                 <TableHead>Amount / Budget</TableHead>
                 <TableHead>Effective From</TableHead>
@@ -67,6 +68,9 @@ export default async function LeviesPage() {
                         Special
                       </Badge>
                     )}
+                  </TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {config.category}
                   </TableCell>
                   <TableCell className="capitalize">
                     {config.levy_type === "pq_based" ? "PQ-Based" : "Fixed"}
@@ -87,7 +91,7 @@ export default async function LeviesPage() {
               {(!configs || configs.length === 0) && (
                 <TableRow>
                   <TableCell
-                    colSpan={5}
+                    colSpan={6}
                     className="text-center text-muted-foreground"
                   >
                     No levy configurations yet
